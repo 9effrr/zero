@@ -28,7 +28,7 @@ object Zero {
 
     val BLUE = 0xFF93AFC2.toInt()
     val ORANGE = 0xFFE5916B.toInt()
-    val GRAY = 0xFFC29B78.toInt()
+    val GRAY = 0xFFE8845F.toInt()
 }
 
 data class Row(val title: String, val meta: String, val color: Int, val url: String)

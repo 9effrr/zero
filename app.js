@@ -1492,6 +1492,8 @@ const I2 = {
   bars: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-6M21 20H3"/></svg>',
   search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></svg>',
+  folder: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg>',
   down: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
 };
 const SECT_VIEWS = () => ['sections', 'shared', 'project', ...AREAS.map(a => a.id)];
@@ -1536,9 +1538,12 @@ function sectionsView() {
   return `<div class="narrow">
     ${topbar('', `<button class="ib" data-act="settings" aria-label="Settings">${I.gear}</button>`)}
     <header class="pagehead"><h1 class="serif-h">Sections</h1><div class="sum">${open.length} open across ${AREAS.length} sections</div></header>
-    <div class="slist">${AREAS.map(a => { const n = open.filter(t => taskArea(t) === a.id).length; const t = next(a.id); const ps = areaProjects(a.id).filter(p => !p.done).length; return `<button class="srow" data-act="nav" data-v="${a.id}">
-      <span class="sn"><i class="tabsq" style="background:${a.color}"></i>${esc(a.name)}</span><span class="sc">${n}</span>
-      <span class="sx">${t ? `<span>Next</span><span class="st" dir="auto">${esc(t.title)}</span>${when(t) ? `<span>· ${when(t)}</span>` : ''}` : `<span>${ps ? ps + (ps === 1 ? ' project' : ' projects') : 'Nothing open'}</span>`}</span></button>`; }).join('')}</div>
+    <div class="deck" id="deck" role="list">${AREAS.map((a, i) => { const n = open.filter(t => taskArea(t) === a.id).length; const late = open.filter(t => taskArea(t) === a.id && isOverdue(t)).length; const t = next(a.id); const ps = areaProjects(a.id).filter(p => !p.done).length; const on = i === (ui.deckI || 0); return `<button class="drow ${on ? 'on' : ''}" role="listitem" data-act="deck" data-i="${i}" data-v="${a.id}" style="--i:${i}" aria-label="${esc(a.name)}: ${n} open">
+      <span class="dl"><i class="tabsq" style="background:${a.color}"></i><span class="dn">${esc(a.name)}</span><span class="dc">${n} open</span></span>
+      <span class="dcard"><span class="grain"></span><span class="lbl">Active · ${pad(i + 1)}/${pad(AREAS.length)}</span>
+        <span class="dst">${n} open<br>${late ? `<em>${late} late</em>` : 'on track'}<br>${ps} ${ps === 1 ? 'project' : 'projects'}</span>
+        <span class="dnx" dir="auto">${t ? `Next · ${esc(t.title)}${when(t) ? ` · ${when(t)}` : ''}` : 'Nothing open'}</span>
+        <span class="dtt wide">${esc(a.name)}</span><span class="dtap">Tap to open</span></span></button>`; }).join('')}</div>
     ${shared.length ? `<div class="h2" style="margin-top:28px"><h2>Shared with you</h2><span class="mono">${shared.length}</span></div>
       <div class="slist">${shared.map(p => { const s = projStats(p); return `<button class="srow sm" data-act="open-project" data-id="${esc(p.id)}"><span class="sn">${avatar(p.sh, SH[p.sh] && SH[p.sh].data && SH[p.sh].data.owner)}<span dir="auto">${esc(p.name)}</span></span><span class="sc">${s.total - s.done}</span></button>`; }).join('')}</div>` : ''}
     ${loose.length ? `<div class="h2" style="margin-top:28px"><h2>Projects without a section</h2></div><div class="plist">${loose.map(pcardHTML).join('')}</div>` : ''}
@@ -1554,11 +1559,17 @@ function addSheet() {
   const where = ctx.projectId ? projName(ctx.projectId) : ctx.areaId ? areaOf(ctx.areaId).name : '';
   return `<form class="addsheet" data-form="addq" autocomplete="off">
     <div class="grab" aria-hidden="true"></div>
-    <div class="kinds" role="group" aria-label="What to add">${[['task', 'Task'], ['event', 'Event'], ['note', 'Note']].map(([k, l]) => `<button type="button" class="${kind === k ? 'on' : ''}" data-act="add-kind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}</div>
-    <textarea id="add-in" class="addin" rows="2" dir="auto" enterkeyhint="done" placeholder="${kind === 'note' ? 'Write a note' : kind === 'event' ? 'Meeting with … tomorrow 4pm' : 'What needs doing? e.g. مونتاج غداً ٤م #zerodocs'}">${esc(s.text || '')}</textarea>
-    <div class="parsed" id="add-prev">${kind === 'note' ? '' : qaPreview((kind === 'event' ? '@' : '') + (s.text || ''))}</div>
-    <div class="addgo"><span class="hint">${kind === 'note' ? 'Saved to Notes' : where ? 'Adds to ' + esc(where) : 'Type a day, a time or #section'}</span><button class="btn pri" type="submit">Add</button></div>
+    <div class="kinds" role="group" aria-label="What to add">${[['task', 'Task'], ['event', 'Event'], ['note', 'Note'], ['project', 'Project']].map(([k, l]) => `<button type="button" class="${kind === k ? 'on' : ''}" data-act="add-kind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join('')}</div>
+    <textarea id="add-in" class="addin" rows="2" dir="auto" enterkeyhint="done" placeholder="${kind === 'note' ? 'Write a note' : kind === 'project' ? 'Project name' : kind === 'event' ? 'Meeting with … tomorrow 4pm' : 'What needs doing? e.g. مونتاج غداً ٤م #zerodocs'}">${esc(s.text || '')}</textarea>
+    <div class="parsed" id="add-prev">${kind === 'note' || kind === 'project' ? '' : qaPreview((kind === 'event' ? '@' : '') + (s.text || ''))}</div>
+    <div class="addgo"><span class="hint">${kind === 'note' ? 'Saved to Notes' : kind === 'project' ? (ctx.areaId ? 'In ' + esc(areaOf(ctx.areaId).name) : 'Opens the new project') : where ? 'Adds to ' + esc(where) : 'Type a day, a time or #section'}</span><button class="btn pri" type="submit">Add</button></div>
   </form>`;
+}
+/* the + button first fans out a stack of cards, one per kind of thing to add */
+function addCascadeHTML() {
+  const k = [['task', 'Task', 'Today · any section', I2.check], ['event', 'Event', 'Google Calendar', I2.today], ['note', 'Note', 'Text, voice or pen', I2.doc], ['project', 'Project', 'Stages & people', I2.folder]];
+  return `<div class="sheet-bg casc-bg" data-act="close-sheet"></div><div class="cascade" role="dialog" aria-modal="true" aria-label="Add">${k.map(([id, n, d, ic], i) => `<button class="cc" style="--i:${i}" data-act="add-kind" data-k="${id}">${ic}<span><span class="nm wide">${n}</span><span class="ds">${d}</span></span></button>`).join('')}</div>
+    <button class="casc-x" data-act="close-sheet" aria-label="Close">${I.x || '×'}</button>`;
 }
 function submitAdd() {
   const s = ui.sheet; if (!s || s.type !== 'add') return;
@@ -1568,6 +1579,7 @@ function submitAdd() {
   if (kind === 'event') { const p = parseQuick(v); openEventSheet(null, { title: p.title || v, date: p.due || ui.sel || today(), start: p.time || '09:00' }); return; }
   closeSheetQuiet();
   if (kind === 'note') { newNote(v); toast('Note saved'); renderMain(); return; }
+  if (kind === 'project') { const p = newProject(v, qaCtx().areaId || null); openProject(p.id); return; }
   if (quickAdd(v, qaCtx())) renderMain();
 }
 
@@ -2206,6 +2218,33 @@ function homeView() {
   const segs = totalDay ? (totalDay <= 14
     ? `<div class="segs" aria-label="${doneDay} of ${totalDay} done">${Array.from({ length: totalDay }, (_, i) => `<i class="${i < doneDay ? 'd' : ''}"></i>`).join('')}</div>`
     : `<div class="segs one"><i style="flex:${doneDay}" class="d"></i><i style="flex:${totalDay - doneDay}"></i></div>`) : '';
+  const nowT0 = pad(new Date().getHours()) + ':' + pad(new Date().getMinutes());
+  const nx = isToday ? [...timedEv.filter(e => hm(e.start) > nowT0).map(e => ({ at: hm(e.start), t: e.title })), ...timedTk.filter(x => !x.t.done && x.t.time > nowT0).map(x => ({ at: x.t.time, t: x.t.title }))].sort((a, b) => a.at < b.at ? -1 : 1)[0] : null;
+  const dotN = Math.min(totalDay, 18);
+  const dotsOn = totalDay ? Math.round(doneDay / totalDay * dotN) : 0;
+  const bento = `<header class="bento" aria-label="${esc(fmtDay(sel))}">
+      <div class="tile t-clock">
+        <span class="lbl">${isToday ? 'Time · Today' : esc(diffD(td, sel) === 1 ? 'Tomorrow' : diffD(td, sel) === -1 ? 'Yesterday' : 'Day')}</span><i class="led"></i>
+        ${isToday ? `<b class="big wide num" id="bclk">${nowT0}</b>` : `<b class="big wide">${pd(sel).getDate()} ${esc(monName(sel).slice(0, 3))}</b>`}
+        <span class="sub">${esc(wdName(sel))} · ${pd(sel).getDate()} ${esc(monName(sel))}</span>
+        ${isToday ? '' : `<button class="link back2" data-act="today">Back to today</button>`}
+      </div>
+      <div class="tile t-next">
+        <span class="lbl">${isToday ? 'Next' : 'First'}</span>
+        ${(() => { const f = isToday ? nx : rows0()[0]; return f ? `<span class="nt" dir="auto">${esc(f.t)}</span><b class="wide or">${esc(f.at)}</b>` : `<span class="nt mut">${isToday ? 'Nothing else today' : 'Nothing timed'}</span><b class="wide">—</b>`; })()}
+      </div>
+      <div class="tile t-done">
+        <span class="lbl">Done</span>
+        <span class="dmx">${totalDay ? Array.from({ length: dotN }, (_, i) => `<i class="${i < dotsOn ? 'on' : ''}"></i>`).join('') : '<i></i><i></i><i></i><i></i><i></i><i></i>'}</span>
+        <b class="wide ice">${doneDay}/${totalDay}</b>
+      </div>
+      <div class="tile t-todo">
+        <span class="lbl">${isToday ? 'To do today' : 'To do'}</span>
+        <b class="wide">${openDay}</b>
+        <span class="meta">${timedEv.length ? `${timedEv.length} ${timedEv.length === 1 ? 'meeting' : 'meetings'}` : 'No meetings'}<br>${overdue.length ? `<em>${overdue.length} late</em>` : 'none late'}</span>
+      </div>
+    </header>`;
+  function rows0() { return [...timedEv.map(e => ({ at: hm(e.start), t: e.title })), ...timedTk.map(x => ({ at: x.t.time, t: x.t.title }))].sort((a, b) => a.at < b.at ? -1 : 1); }
   const head = `<header class="dayhead">
       <div class="wd">${esc(isToday ? wdName(sel) : (diffD(td, sel) === 1 ? 'Tomorrow · ' : diffD(td, sel) === -1 ? 'Yesterday · ' : '') + wdName(sel))}${isToday ? '' : `<button class="link" data-act="today">Back to today</button>`}</div>
       <h1 class="dh">${pd(sel).getDate()} <em>${esc(monName(sel))}</em></h1>
@@ -2243,7 +2282,7 @@ function homeView() {
   if (ui.homeAll) return `<div class="tday">${head}</div><div class="narrow">${allTasksHTML()}</div>`;
   return `${topbar(`<img src="logo.png" alt="Zerodocs control" width="48" height="29" class="mob-logo">`, `<button class="ib" data-act="settings" aria-label="Settings">${I.gear}</button>`)}<div class="hero"><img src="header.png" alt="Ctrl Z Station" decoding="async"></div>
     <div class="tday">
-      <div class="tmain">${head}<div class="mob">${strip}${ui.calOpen ? monthPanel(evAll) : ''}</div>${sched}<div class="mob">${todoBlk}${isToday ? soonBlk : ''}</div></div>
+      <div class="tmain">${bento}<div class="mob">${strip}${ui.calOpen ? monthPanel(evAll) : ''}</div>${sched}<div class="mob">${todoBlk}${isToday ? soonBlk : ''}</div></div>
       <aside class="tside desk">${monthPanel(evAll)}${todoBlk}${isToday ? soonBlk : ''}</aside>
     </div>`;
 }
@@ -2899,6 +2938,7 @@ function renderSheet() {
   else if (s.type === 'settings') inner = settingsSheet();
   else if (s.type === 'share') inner = shareSheet();
   else if (s.type === 'join') inner = joinSheet();
+  else if (s.type === 'add' && !s.kind) { root.innerHTML = addCascadeHTML(); glitchAll(root.querySelectorAll('.cc .nm'), 260); return; }
   else if (s.type === 'add') inner = addSheet();
   else if (s.type === 'note') { const n = db.notes[s.id]; if (!n || n.deleted) { ui.sheet = null; root.innerHTML = ''; document.body.style.overflow = ''; return; } inner = noteSheet(n); }
   else if (s.type === 'image') inner = imageSheet(s);
@@ -3019,9 +3059,51 @@ function settingsSheet() {
 let deferredPrompt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; });
 
-function go(view) { ui.view = view; LS.set('view', view); if (view !== 'project') { ui.projectId = null; } LS.set('projectId', ui.projectId); ui.showDone = false; renderMain(); window.scrollTo(0, 0); }
+/* ---------- motion ---------- */
+const REDUCED = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lastTap = null;
+document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('button, a, [data-act]'); lastTap = t ? t.getBoundingClientRect() : null; }, true);
+function glitch(el) { if (!el || REDUCED()) return; el.classList.remove('glitch'); void el.offsetWidth; el.classList.add('glitch'); setTimeout(() => el.classList.remove('glitch'), 500); }
+function glitchAll(list, delay = 0) { [...list].forEach((el, i) => setTimeout(() => glitch(el), delay + i * 60)); }
+function enterMotion() {
+  const m = $('#main'); if (!m || REDUCED()) return;
+  m.classList.add('enter'); setTimeout(() => m.classList.remove('enter'), 900);
+  const r = lastTap; lastTap = null;
+  if (r && m.animate) {
+    const ox = r.left + r.width / 2, oy = r.top + r.height / 2 + window.scrollY;
+    m.style.transformOrigin = `${ox}px ${oy}px`;
+    m.animate([{ transform: 'scale(.9)', opacity: 0, filter: 'blur(6px)' }, { transform: 'none', opacity: 1, filter: 'none' }], { duration: 480, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  glitchAll(m.querySelectorAll('.pagehead h1, .sechead h1, #bclk, .t-todo b, .drow.on .dtt, .ptin'), 120);
+}
+/* Sections deck: tap a row to bring it forward, tap the front card to open it */
+function deckPick(i, v) {
+  if (window.__deckSwiped && Date.now() - window.__deckSwiped < 450) return;
+  if (i === (ui.deckI || 0)) { go(v); return; }
+  const deck = $('#deck'); if (!deck) { ui.deckI = i; return; }
+  const old = deck.querySelector('.drow.on');
+  if (old && old.animate && !REDUCED()) {
+    const g = old.querySelector('.dcard').cloneNode(true); const r = old.getBoundingClientRect(), pr = deck.getBoundingClientRect();
+    g.classList.add('dghost'); g.style.top = (r.top - pr.top) + 'px'; g.style.height = r.height + 'px'; deck.appendChild(g);
+    const dir = i > (ui.deckI || 0) ? 1 : -1;
+    g.animate([{ transform: 'none', opacity: 1 }, { transform: `translateY(${dir * 30}px) translateZ(-160px) rotateX(${dir * 18}deg)`, opacity: 0, filter: 'blur(3px) brightness(.6)' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = () => g.remove();
+  }
+  ui.deckI = i;
+  deck.querySelectorAll('.drow').forEach((el, k) => el.classList.toggle('on', k === i));
+  const on = deck.querySelector('.drow.on');
+  if (on && on.animate && !REDUCED()) on.animate([{ transform: 'scale(.95)', filter: 'brightness(.7)' }, { transform: 'none', filter: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  glitch(on && on.querySelector('.dtt'));
+}
+let deckLock = 0, deckY = null;
+document.addEventListener('wheel', e => { const d = e.target.closest && e.target.closest('#deck'); if (!d) return; if (Math.abs(e.deltaY) < 8) return; e.preventDefault(); if (Date.now() < deckLock) return; deckLock = Date.now() + 420; const i = Math.max(0, Math.min(AREAS.length - 1, (ui.deckI || 0) + (e.deltaY > 0 ? 1 : -1))); if (i !== (ui.deckI || 0)) deckPick(i, AREAS[i].id); }, { passive: false });
+document.addEventListener('touchstart', e => { deckY = e.target.closest && e.target.closest('#deck') ? e.touches[0].clientY : null; }, { passive: true });
+document.addEventListener('touchend', e => { if (deckY == null) return; const dy = e.changedTouches[0].clientY - deckY; deckY = null; if (Math.abs(dy) < 40) return; const i = Math.max(0, Math.min(AREAS.length - 1, (ui.deckI || 0) + (dy < 0 ? 1 : -1))); if (i !== (ui.deckI || 0)) { deckPick(i, AREAS[i].id); window.__deckSwiped = Date.now(); } }, { passive: true });
+/* the clock on Today ticks, and twitches when the minute turns */
+setInterval(() => { const c = document.getElementById('bclk'); if (!c) return; const t = pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()); if (c.textContent !== t) { c.textContent = t; glitch(c); } }, 5000);
+
+function go(view) { ui.view = view; LS.set('view', view); if (view !== 'project') { ui.projectId = null; } LS.set('projectId', ui.projectId); ui.showDone = false; renderMain(); window.scrollTo(0, 0); enterMotion(); }
 function closeSheetQuiet() { if (ui.sheet) { if (history.state && history.state.zsheet) history.back(); ui.sheet = null; renderSheet(); } }
-function openProject(id) { if (!db.projects[id]) return; ui.projectId = id; ui.view = 'project'; LS.set('view', 'project'); LS.set('projectId', id); renderMain(); window.scrollTo(0, 0); }
+function openProject(id) { if (!db.projects[id]) return; ui.projectId = id; ui.view = 'project'; LS.set('view', 'project'); LS.set('projectId', id); renderMain(); window.scrollTo(0, 0); enterMotion(); }
 function openNote(id) {
   if (INK_TABLET) { const n = db.notes[id]; if (n && !(n.audio || []).length) { try { ZeroNative.openInk(JSON.stringify(n)); return; } catch { } } }
   openSheet({ type: 'note', id });
@@ -3119,8 +3201,9 @@ document.addEventListener('click', e => {
     case 'show-done': ui.showDone = !ui.showDone; renderMain(); break;
     case 'home-all': ui.homeAll = !ui.homeAll; renderMain(); window.scrollTo(0, 0); break;
     case 'all-tasks': ui.homeAll = true; go('home'); break;
-    case 'add-open': openSheet({ type: 'add', kind: 'task', text: '' }); break;
-    case 'add-kind': { const s = ui.sheet; if (s && s.type === 'add') { const i = $('#add-in'); s.text = i ? i.value : s.text; s.kind = el.dataset.k; s.focused = false; renderSheet(); } break; }
+    case 'add-open': openSheet({ type: 'add', kind: el.closest('.side') ? 'task' : null, text: '' }); break;
+    case 'deck': deckPick(+el.dataset.i, el.dataset.v); break;
+    case 'add-kind': { const s = ui.sheet; if (s && s.type === 'add') { const i = $('#add-in'); s.text = i ? i.value : s.text; const first = !s.kind; s.kind = el.dataset.k; s.focused = false; if (first && s.kind === 'event') { openEventSheet(null, { date: ui.sel || today() }); break; } renderSheet(); } break; }
     case 'wk': { ui.sel = addD(ui.sel, +el.dataset.n); if (ui.sel.slice(0, 7) !== ui.month) setMonth(ui.sel.slice(0, 7)); else renderMain(); break; }
     case 'month-toggle': ui.calOpen = !ui.calOpen; if (ui.calOpen && ui.month !== ui.sel.slice(0, 7)) setMonth(ui.sel.slice(0, 7)); else renderMain(); break;
     case 'show-donep': ui.showDoneP = !ui.showDoneP; renderMain(); break;
@@ -3384,3 +3467,6 @@ handleLaunch();
 if (LS.get('signedIn', false)) { initAuth(); if (authed()) afterAuth(); else if (NATIVE) nativeAuth(false); }
 else initAuth();
 if (!NATIVE && 'serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+
+/* first paint: the tiles power on one after another */
+(function () { if (REDUCED()) return; document.documentElement.classList.add('boot'); setTimeout(() => document.documentElement.classList.remove('boot'), 1400); })();

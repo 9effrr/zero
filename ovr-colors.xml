@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#0B0B0C</color>
-    <color name="widget_bg">#F20B0B0C</color>
-    <color name="line">#1C1C1F</color>
-    <color name="btn">#151517</color>
-    <color name="tx">#ECE6DE</color>
-    <color name="mut">#86868C</color>
+    <color name="bg">#101113</color>
+    <color name="widget_bg">#F2101113</color>
+    <color name="line">#1E2023</color>
+    <color name="btn">#1F4A3B</color>
+    <color name="tx">#E9E6DF</color>
+    <color name="mut">#8A948F</color>
+    <color name="ic_bg">#1F4A3B</color>
+    <color name="coral">#E8845F</color>
 </resources>
