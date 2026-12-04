@@ -1175,11 +1175,16 @@ function visibleCals() {
   const v = cals.filter(c => c.selected && !hidden.includes(c.id));
   return cals.length ? v : [{ id: 'primary', name: 'Calendar', writable: true, primary: true }];
 }
+/* the week starts on Saturday everywhere in the app */
+const WEEK_START = 6;
+const wkOff = d => ((typeof d === 'string' ? pd(d) : d).getDay() - WEEK_START + 7) % 7;
+const weekOf = d => addD(d, -wkOff(d));
+const WD1 = ['S', 'S', 'M', 'T', 'W', 'T', 'F'];
 function gridRange(m) {
   const first = pd(m + '-01');
-  const start = new Date(first); start.setDate(1 - first.getDay());
+  const start = new Date(first); start.setDate(1 - wkOff(first));
   const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
-  const end = new Date(last); end.setDate(last.getDate() + (6 - last.getDay()));
+  const end = new Date(last); end.setDate(last.getDate() + (6 - wkOff(last)));
   return { start: ymd(start), end: ymd(end) };
 }
 function normEv(e, c) {
@@ -1681,7 +1686,7 @@ const REPS = [['', 'Once'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly'
 const lists = (areaId, kind) => Object.values(db.lists || {}).filter(l => !l.deleted && (!areaId || l.areaId === areaId) && (!kind || (kind === 'habit' ? l.kind === 'habit' : l.kind !== 'habit'))).sort((a, b) => (a.createdAt || '') < (b.createdAt || '') ? -1 : 1);
 function periodKey(rep, d = today()) {
   if (rep === 'daily') return d;
-  if (rep === 'weekly') return addD(d, -pd(d).getDay());
+  if (rep === 'weekly') return weekOf(d);
   if (rep === 'monthly') return d.slice(0, 7);
   return 'all';
 }
@@ -1693,7 +1698,8 @@ function periodLabel(rep, k) {
   if (rep === 'monthly') return pd(k + '-01').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
   return '';
 }
-const listChecks = (l, k) => (l.checks && l.checks[k]) || [];
+// weekly lists used to key their weeks by Sunday; read those as the Saturday before
+const listChecks = (l, k) => (l.checks && (l.checks[k] || (l.repeat === 'weekly' && pd(k).getDay() === WEEK_START && l.checks[addD(k, 1)]))) || [];
 function newList(areaId, kind = 'list') {
   const l = { id: uid(), name: '', areaId, kind, htype: kind === 'habit' ? 'yn' : undefined, draft: kind === 'habit' ? true : undefined, unit: '', repeat: kind === 'habit' ? 'daily' : '', items: [], checks: {}, vals: {}, createdAt: new Date().toISOString(), updatedAt: now(), deleted: false };
   db.lists[l.id] = l; save(); return l;
@@ -1731,7 +1737,7 @@ function listSheet(l) {
   <div class="sheet-top"><button class="ib" data-act="close-sheet" aria-label="Close">${I.l}</button><span class="crumb">${l.kind === 'habit' ? 'Habit tracker' : 'To-do list'}</span><button class="ib" data-act="list-del" data-id="${esc(l.id)}" aria-label="Delete list">${I.trash}</button></div>
   <textarea id="l-name" class="title-in" rows="1" dir="auto" placeholder="${l.kind === 'habit' ? 'Tracker name, e.g. صحتي' : 'List name, e.g. عادات يومية'}">${esc(l.name || '')}</textarea>
   ${sec('Repeats', `<div class="seg" role="group" aria-label="Repeats">${REPS.filter(r => l.kind !== 'habit' || r[0]).map(([v, n]) => `<button class="${(l.repeat || '') === v ? 'on' : ''}" data-act="list-rep" data-id="${esc(l.id)}" data-v="${v}" aria-pressed="${(l.repeat || '') === v}">${n}</button>`).join('')}</div>
-    <p class="mut" style="font-size:12px;margin:8px 2px 0;line-height:1.55">${l.repeat ? `Ticks start fresh ${({ daily: 'every day', weekly: 'every Sunday', monthly: 'on the 1st of each month' })[l.repeat]}. Past ${({ daily: 'days', weekly: 'weeks', monthly: 'months' })[l.repeat]} are kept as your history.` : 'A one-off checklist: ticks stay until you untick them.'}</p>`)}
+    <p class="mut" style="font-size:12px;margin:8px 2px 0;line-height:1.55">${l.repeat ? `Ticks start fresh ${({ daily: 'every day', weekly: 'every Saturday', monthly: 'on the 1st of each month' })[l.repeat]}. Past ${({ daily: 'days', weekly: 'weeks', monthly: 'months' })[l.repeat]} are kept as your history.` : 'A one-off checklist: ticks stay until you untick them.'}</p>`)}
   ${l.kind === 'habit' ? '<p class="mut" style="font-size:12px;margin:14px 2px 0;line-height:1.55">Each item is either a tick (did it or not) or a number you type in, like weight, steps or money. Tap ✓ / 123 to switch.</p>' : ''}
   ${sec('Items', `${l.items.map((it, i) => `<div class="litem"><span class="lt" dir="auto">${esc(it.title)}</span>${l.kind === 'habit' ? `${it.type === 'num' ? `<input class="hunit" id="hu-${esc(it.id)}" data-lid="${esc(l.id)}" data-item="${esc(it.id)}" dir="auto" placeholder="unit" value="${esc(it.unit || '')}" aria-label="Unit for ${esc(it.title)}">` : ''}<button class="htype" data-act="habit-type" data-id="${esc(l.id)}" data-item="${esc(it.id)}" aria-label="Switch between tick and number">${it.type === 'num' ? '123' : '✓'}</button>` : ''}<button class="ib" data-act="list-up" data-id="${esc(l.id)}" data-i="${i}" aria-label="Move up" ${i ? '' : 'disabled style="opacity:.3"'}>${I.l}</button><button class="ib" data-act="list-item-del" data-id="${esc(l.id)}" data-item="${esc(it.id)}" aria-label="Remove ${esc(it.title)}">${I.x}</button></div>`).join('') || '<div class="empty" style="padding:6px 0">No items yet.</div>'}
     ${addForm('list-item', l.kind === 'habit' ? 'Add something to track, e.g. الوزن' : 'Add an item', { id: 'ls-new', data: `data-lid="${esc(l.id)}"` })}`)}`;
@@ -1800,7 +1806,7 @@ const vBar = (k, v, frac, sub, col = 'var(--sand)') => `<div class="viz vb"><spa
 
 /* ---------- habits: a clean calendar outside, editing inside ---------- */
 function habitGrid(l, m, editable) {
-  const td = today(), first = pd(m + '-01'), lead = first.getDay();
+  const td = today(), first = pd(m + '-01'), lead = wkOff(first);
   const dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const total = Math.ceil((lead + dim) / 7) * 7, start = addD(m + '-01', -lead);
   const isNum = l.htype === 'num', sel = ui.hSel && ui.hSel[l.id];
@@ -1814,7 +1820,7 @@ function habitGrid(l, m, editable) {
       ? `<button class="${cls}" data-act="hpick" data-id="${esc(l.id)}" data-d="${d}" aria-label="${esc(fmtDay(d))}">${inner}</button>`
       : `<span class="${cls}">${inner}</span>`;
   }
-  return `<div class="hwd">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(w => `<span>${w}</span>`).join('')}</div><div class="hgrid">${cells}</div>`;
+  return `<div class="hwd">${WD1.map(w => `<span>${w}</span>`).join('')}</div><div class="hgrid">${cells}</div>`;
 }
 function habitCardHTML(l) {
   const m = today().slice(0, 7);
@@ -2198,7 +2204,7 @@ function noteToolsHTML(n) {
 function homeView() {
   const td = today(), sel = ui.sel;
   const evAll = unionEvents().filter(e => !(db.prefs.hiddenCals || []).includes(e.calId));
-  const wkStart = addD(sel, -pd(sel).getDay());
+  const wkStart = weekOf(sel);
   const idx = buildIndex(addD(wkStart, -7), addD(wkStart, 13), evAll);
   const it = idx[sel] || { ev: [], tk: [] };
   const isToday = sel === td;
@@ -2299,7 +2305,7 @@ function monthPanel(evAll) {
     cells += `<button class="mc ${d.slice(0, 7) !== m ? 'out' : ''} ${d === td ? 'today' : ''} ${d === ui.sel ? 'sel' : ''}" data-act="pick" data-d="${d}" aria-label="${esc(fmtDay(d))}"><span>${pd(d).getDate()}</span><i>${Array.from({ length: n }, (_, i) => `<b class="${urg && i === 0 ? 'u' : ''}"></b>`).join('')}</i></button>`;
   }
   return `<div class="mpanel"><div class="mh"><b>${esc(pd(m + '-01').toLocaleDateString('en-GB', { month: 'long' }))}</b><span class="mono">${m.slice(0, 4)}</span><span class="mb"><button class="ib sm" data-act="prev" aria-label="Previous month">${I.l}</button><button class="ib sm" data-act="next" aria-label="Next month">${I.r}</button></span></div>
-    <div class="mgrid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(w => `<span class="wd">${w}</span>`).join('')}${cells}</div></div>`;
+    <div class="mgrid">${WD1.map(w => `<span class="wd">${w}</span>`).join('')}${cells}</div></div>`;
 }
 /* review numbers for everything, whatever the Review page is filtered to */
 function globalReview(from, to) {
@@ -2553,7 +2559,7 @@ function areaView(a) {
   const openAll = all.filter(t => !t.done);
   const overdue = openAll.filter(isOverdue).length;
   const urgent = openAll.filter(isUrgent).length;
-  const td = today(), wk = addD(td, 7);
+  const td = today(), wk = addD(weekOf(td), 6);
   const groups = [
     ['Late', open.filter(t => t.due && t.due < td), 'or'],
     ['Today', open.filter(t => t.due === td)],
