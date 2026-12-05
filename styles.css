@@ -1479,3 +1479,30 @@ html,body{background:var(--bg);font-family:var(--font);font-size:15px;line-heigh
 /* v25 — sharp cards: every box has square corners; only small dots and avatars stay round */
 *,*::before,*::after{border-radius:0!important}
 .dmx i,.t-clock .led,.casc-x,.hc i,.kh span:first-child::before,.nowl i::before,.sync-dot,.stage .sdot,.av,.av.sm,.mrow .av,.lopt .dot,.nswatch i,.ntools .ncol i,.vdot,.week .dots i,.mc i b,.dots i,.hchoice button i,.htypeb .ic i{border-radius:50%!important}
+
+/* v27 — habits: quick entry in the cell, slide to fill, number editor at the cell */
+.hcard{padding:0 12px 12px}
+.hhead{display:flex;flex-direction:column;align-items:stretch;width:100%;background:none;border:0;color:inherit;text-align:start;padding:12px 2px 10px;cursor:pointer}
+.hhead .hname{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hgrid .hc{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer;transition:background-color .2s}
+.hgrid button.hc:active{transform:scale(.94)}
+.hc.pop i,.hc.pop b{animation:hpop .32s cubic-bezier(.2,1.4,.4,1)}
+@keyframes hpop{0%{transform:scale(.3);opacity:0}100%{transform:none;opacity:1}}
+.hc.sel{box-shadow:inset 0 0 0 2px var(--coral)}
+.hpop-bg{position:fixed;inset:0;z-index:90;background:rgba(8,9,10,.35)}
+.hpop{position:fixed;z-index:91;background:var(--s1);border:1px solid var(--gline);padding:12px;box-shadow:0 18px 40px rgba(0,0,0,.45);animation:hpopIn .22s var(--ease)}
+@keyframes hpopIn{from{opacity:0;transform:translateY(6px) scale(.97)}}
+.hp-h{display:flex;justify-content:space-between;gap:10px;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:10px}
+.hp-h span:first-child{color:var(--coral)}
+.hp-u{text-transform:none;letter-spacing:.02em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hp-v{display:flex;align-items:center;gap:8px}
+.hp-b{flex:0 0 52px;height:52px;border:1px solid var(--line2);background:var(--s2);color:var(--ice);font:400 24px/1 var(--font);touch-action:none;-webkit-user-select:none;user-select:none}
+.hp-b:active{background:var(--g1)}
+#hp-in{flex:1;min-width:0;height:52px;border:0;background:transparent;color:var(--ice);text-align:center;font:400 30px/1 var(--wide);-webkit-text-stroke:.8px currentColor;outline:none}
+.hp-ruler{height:34px;margin:10px 0 12px;position:relative;cursor:ew-resize;touch-action:none;background:var(--deep);border:1px solid var(--line);overflow:hidden}
+.hp-ruler i{position:absolute;inset:0;background-image:linear-gradient(90deg,rgba(169,198,242,.6) 0 1px,transparent 1px),linear-gradient(90deg,rgba(169,198,242,.28) 0 1px,transparent 1px);background-size:50px 60%,10px 35%;background-repeat:repeat-x;background-position:0 0,0 100%}
+.hp-ruler::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--coral)}
+.hp-a{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hp-last{font:500 11px var(--mono);color:var(--mut)}
+.hp-clr{background:none;border:0;color:var(--mut);font:500 13px var(--font);padding:10px 4px}
+.hp-ok{height:44px;padding:0 22px;border:0;background:var(--coral);color:var(--ink);font:600 14px var(--font)}

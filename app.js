@@ -1814,21 +1814,23 @@ function habitGrid(l, m, editable) {
   for (let i = 0; i < total; i++) {
     const d = addD(start, i), out = d.slice(0, 7) !== m, fut = d > td, v = hv(l, d);
     const mark = isNum ? (typeof v === 'number' ? `<b>${fmtNum(v)}</b>` : '') : v === true ? `<i class="hy">${I.check}</i>` : v === false ? `<i class="hn">${I.x}</i>` : '';
-    const cls = `hc ${out ? 'out' : ''} ${d === td ? 'today' : ''} ${editable && d === sel ? 'sel' : ''} ${v === true ? 'yes' : v === false ? 'no' : typeof v === 'number' ? 'val' : ''} ${fut && !out ? 'fut' : ''}`;
+    const cls = `hc ${out ? 'out' : ''} ${d === td ? 'today' : ''} ${v === true ? 'yes' : v === false ? 'no' : typeof v === 'number' ? 'val' : ''} ${fut && !out ? 'fut' : ''}`;
     const inner = `<span class="dn">${pd(d).getDate()}</span>${out ? '' : mark}`;
     cells += editable && !out && !fut
-      ? `<button class="${cls}" data-act="hpick" data-id="${esc(l.id)}" data-d="${d}" aria-label="${esc(fmtDay(d))}">${inner}</button>`
+      ? `<button class="${cls}" data-act="hcell" data-id="${esc(l.id)}" data-d="${d}" aria-label="${esc(fmtDay(d))}${isNum ? '' : v === true ? ': done' : v === false ? ': not done' : ''}">${inner}</button>`
       : `<span class="${cls}">${inner}</span>`;
   }
   return `<div class="hwd">${WD1.map(w => `<span>${w}</span>`).join('')}</div><div class="hgrid">${cells}</div>`;
 }
 function habitCardHTML(l) {
   const m = today().slice(0, 7);
-  return `<button class="card hcard ${l.htype === 'num' ? 'hk-num' : 'hk-yn'}" data-act="hopen" data-id="${esc(l.id)}" aria-label="Open ${esc(l.name || 'habit')}">
-    <span class="hname"><span dir="auto">${esc(l.name || 'Untitled habit')}</span><small>${l.htype === 'num' ? (l.unit ? esc(l.unit) : '123') : '✓ / ✗'}</small></span>
-    <span class="hmon">${esc(pd(m + '-01').toLocaleDateString('en-GB', { month: 'long' }))}</span>
-    ${habitGrid(l, m, false)}
-  </button>`;
+  return `<div class="card hcard ${l.htype === 'num' ? 'hk-num' : 'hk-yn'}">
+    <button class="hhead" data-act="hopen" data-id="${esc(l.id)}" aria-label="Open ${esc(l.name || 'habit')}">
+      <span class="hname"><span dir="auto">${esc(l.name || 'Untitled habit')}</span><small>${l.htype === 'num' ? (l.unit ? esc(l.unit) : '123') : '✓ / ✗'}</small></span>
+      <span class="hmon">${esc(pd(m + '-01').toLocaleDateString('en-GB', { month: 'long' }))}</span>
+    </button>
+    ${habitGrid(l, m, true)}
+  </div>`;
 }
 /* a new habit: name it, pick its kind (and unit) once — then it only shows its calendar */
 function habitSetupSheet(l) {
@@ -1848,9 +1850,7 @@ function habitSheet(l) {
   if (l.draft) return habitSetupSheet(l);
   const td = today(), m = (ui.hMonth && ui.hMonth[l.id]) || td.slice(0, 7);
   const sel = ui.hSel && ui.hSel[l.id], v = sel ? hv(l, sel) : undefined;
-  const picker = !sel ? '<p class="hhint">Tap a day to fill it in</p>' : l.htype === 'num'
-    ? `<div class="hpick"><span class="hd">${sel === td ? 'Today' : esc(fmtDay(sel))}</span><input id="hp-num" class="tin" inputmode="decimal" enterkeyhint="done" value="${typeof v === 'number' ? String(Math.round(v * 100) / 100) : ''}" placeholder="${hLast(l) ? fmtNum(hLast(l).v) : '0'}" aria-label="Value"><span class="hu">${esc(l.unit || '')}</span><button class="btn pri" data-act="hsave" data-id="${esc(l.id)}">Save</button>${typeof v === 'number' ? `<button class="pill" data-act="hset" data-id="${esc(l.id)}" data-v="">Clear</button>` : ''}</div>`
-    : `<div class="hpick"><span class="hd">${sel === td ? 'Today' : esc(fmtDay(sel))}</span><div class="hchoice"><button class="ok ${v === true ? 'on' : ''}" data-act="hset" data-id="${esc(l.id)}" data-v="1"><i class="hy">${I.check}</i>Done</button><button class="no ${v === false ? 'on' : ''}" data-act="hset" data-id="${esc(l.id)}" data-v="0"><i class="hn">${I.x}</i>Not done</button>${v !== undefined ? `<button class="clr" data-act="hset" data-id="${esc(l.id)}" data-v="">Clear</button>` : ''}</div></div>`;
+  const picker = `<p class="hhint">${l.htype === 'num' ? 'Tap a day to set its value' : 'Tap a day: ✓, again for ✗, again to clear · slide along a row to fill several days'}</p>`;
   const n = Object.keys(l.vals || {}).length;
   return `
   <div class="sheet-top"><button class="ib" data-act="close-sheet" aria-label="Close">${I.l}</button><span class="crumb">Habit</span><button class="ib" data-act="list-del" data-id="${esc(l.id)}" aria-label="Delete habit">${I.trash}</button></div>
@@ -2029,6 +2029,96 @@ function personalStatsHTML(aid) {
     ${card('Repeating tasks', repMonth.length, repMonth.length ? `done this month · ${Math.round(onTime / repMonth.length * 100)}% on time` : 'done this month', repMonth.length && onTime < repMonth.length ? 'c-late' : 'c-ok')}
   </div>${habitStatsHTML(aid)}</section>`;
 }
+/* ---------- habits: quick entry ----------
+   ✓/✗ habits: a tap cycles ✓ → ✗ → empty right in the cell; sliding along a row paints the same mark
+   on every day the finger passes. Number habits: a tap opens a small editor at the cell, already
+   holding the last value, with − / + (hold to repeat) and a ruler you drag to nudge it. */
+const HMARK = { true: () => `<i class="hy">${I.check}</i>`, false: () => `<i class="hn">${I.x}</i>` };
+let hDirty = null, hRenderT = null;
+function hApply(l, d, v, cell) {
+  l.vals = { ...(l.vals || {}) };
+  if (v === undefined || v === null || v === '') delete l.vals[d]; else l.vals[d] = v;
+  hDirty = l;
+  if (cell) {
+    cell.classList.remove('yes', 'no', 'val', 'pop');
+    const dn = cell.querySelector('.dn'); cell.innerHTML = ''; if (dn) cell.appendChild(dn);
+    if (v === true || v === false) { cell.classList.add(v ? 'yes' : 'no'); cell.insertAdjacentHTML('beforeend', HMARK[v]()); }
+    else if (typeof v === 'number') { cell.classList.add('val'); cell.insertAdjacentHTML('beforeend', `<b>${fmtNum(v)}</b>`); }
+    void cell.offsetWidth; cell.classList.add('pop');
+  }
+  try { navigator.vibrate && navigator.vibrate(8); } catch (_) { }
+}
+function hFlush() {
+  if (!hDirty) return; const l = hDirty; hDirty = null; updList(l, { vals: l.vals });
+  clearTimeout(hRenderT); hRenderT = setTimeout(() => { if (hPaint || $('#hpop')) return; renderMain(); if (ui.sheet) renderSheet(); }, 900);
+}
+const hNext = v => v === true ? false : v === false ? undefined : true;
+function hCycle(l, cell) { hApply(l, cell.dataset.d, hNext(hv(l, cell.dataset.d)), cell); hFlush(); }
+let hPaint = null;
+document.addEventListener('pointerdown', e => {
+  const c = e.target.closest && e.target.closest('.hc[data-act="hcell"]'); if (!c) return;
+  const l = db.lists[c.dataset.id]; if (!l || l.htype === 'num') return;
+  hPaint = { l, start: c, v: hNext(hv(l, c.dataset.d)), seen: new Set(), moved: false, cancelled: false };
+});
+document.addEventListener('pointermove', e => {
+  if (!hPaint) return;
+  const t = document.elementFromPoint(e.clientX, e.clientY); const c = t && t.closest && t.closest('.hc[data-act="hcell"]');
+  if (!c || c.dataset.id !== hPaint.l.id || c === hPaint.start && !hPaint.moved) return;
+  if (!hPaint.moved) { hPaint.moved = true; hPaint.seen.add(hPaint.start.dataset.d); hApply(hPaint.l, hPaint.start.dataset.d, hPaint.v, hPaint.start); }
+  if (!hPaint.seen.has(c.dataset.d)) { hPaint.seen.add(c.dataset.d); hApply(hPaint.l, c.dataset.d, hPaint.v, c); }
+});
+document.addEventListener('pointerup', () => { if (!hPaint) return; const p = hPaint; hPaint = null; if (!p.moved) hApply(p.l, p.start.dataset.d, p.v, p.start); hFlush(); });
+document.addEventListener('pointercancel', () => { if (!hPaint) return; const p = hPaint; hPaint = null; if (p.moved) hFlush(); });
+
+function hStep(l) { const vs = Object.values(l.vals || {}).filter(v => typeof v === 'number'); return vs.some(v => Math.abs(v - Math.round(v)) > 1e-9) || /kg|كغ|كيلو|km|كم/i.test(l.unit || '') ? 0.1 : 1; }
+function openHPop(l, d, cell) {
+  closeHPop(false);
+  const cur = hv(l, d), last = hLast(l), step = hStep(l), dec = step < 1 ? 1 : 0;
+  let val = typeof cur === 'number' ? cur : last ? last.v : 0;
+  const td = today();
+  const pop = document.createElement('div'); pop.id = 'hpop'; pop.className = 'hpop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Value for ' + fmtDay(d));
+  pop.innerHTML = `<div class="hp-h"><span>${d === td ? 'Today' : esc(fmtDay(d))}</span><span class="hp-u" dir="auto">${esc(l.name || '')}${l.unit ? ' · ' + esc(l.unit) : ''}</span></div>
+    <div class="hp-v"><button class="hp-b" data-hp="-1" aria-label="Less">−</button><input id="hp-in" inputmode="decimal" enterkeyhint="done" aria-label="Value" value="${val.toFixed(dec)}"><button class="hp-b" data-hp="1" aria-label="More">+</button></div>
+    <div class="hp-ruler" aria-hidden="true"><i></i></div>
+    <div class="hp-a">${typeof cur === 'number' ? `<button class="hp-clr" data-hp="clear">Clear</button>` : last ? `<span class="hp-last">Last ${fmtNum(last.v)}</span>` : '<span></span>'}<button class="hp-ok" data-hp="ok">Save</button></div>`;
+  const bg = document.createElement('div'); bg.id = 'hpop-bg'; bg.className = 'hpop-bg';
+  document.body.append(bg, pop);
+  const r = cell.getBoundingClientRect(), W = Math.min(300, innerWidth - 24), H = pop.offsetHeight;
+  let x = Math.max(12, Math.min(innerWidth - W - 12, r.left + r.width / 2 - W / 2));
+  let y = r.bottom + 8; if (y + H > innerHeight - 90) y = Math.max(12, r.top - H - 8);
+  Object.assign(pop.style, { left: x + 'px', top: y + 'px', width: W + 'px', '--ox': (r.left + r.width / 2 - x) + 'px' });
+  cell.classList.add('sel');
+  const inp = pop.querySelector('#hp-in'), ruler = pop.querySelector('.hp-ruler i');
+  const posR = () => { const x = (-(val / step) * 10) % 50; ruler.style.backgroundPosition = `${x}px 0, ${x}px 100%`; };
+  const show = () => { inp.value = val.toFixed(dec); posR(); };
+  const bump = n => { val = Math.round((val + n * step) / step) * step; if (val < 0) val = 0; show(); try { navigator.vibrate && navigator.vibrate(4); } catch (_) { } };
+  show();
+  const ctx = { l, d, cell, get val() { return val; }, setRaw(v) { val = v; } };
+  pop._ctx = ctx;
+  // − / +: tap once, or hold to keep going
+  pop.querySelectorAll('.hp-b').forEach(b => {
+    let t1, t2;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); };
+    b.addEventListener('pointerdown', ev => { ev.preventDefault(); bump(+b.dataset.hp); t1 = setTimeout(() => { t2 = setInterval(() => bump(+b.dataset.hp), 70); }, 380); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(x => b.addEventListener(x, stop));
+  });
+  // the ruler: drag sideways, ten pixels a step
+  const rz = pop.querySelector('.hp-ruler'); let rx = null, rv = 0;
+  rz.addEventListener('pointerdown', ev => { rx = ev.clientX; rv = val; rz.setPointerCapture(ev.pointerId); });
+  rz.addEventListener('pointermove', ev => { if (rx === null) return; const n = Math.round((rx - ev.clientX) / 10); const nv = Math.max(0, Math.round((rv + n * step) / step) * step); if (nv !== val) { val = nv; show(); try { navigator.vibrate && navigator.vibrate(3); } catch (_) { } } });
+  ['pointerup', 'pointercancel'].forEach(x => rz.addEventListener(x, () => { rx = null; }));
+  inp.addEventListener('input', () => { const n = parseFloat(inp.value.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[٫,]/g, '.')); if (!isNaN(n)) { val = n; posR(); } });
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); closeHPop(true); } if (ev.key === 'Escape') closeHPop(false); });
+  pop.addEventListener('click', ev => { const b = ev.target.closest('[data-hp]'); if (!b) return; if (b.dataset.hp === 'ok') closeHPop(true); if (b.dataset.hp === 'clear') { hApply(l, d, undefined, cell); hFlush(); closeHPop(false); } });
+  bg.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); closeHPop(true); });
+}
+function closeHPop(commit) {
+  const pop = $('#hpop'), bg = $('#hpop-bg'); if (!pop) return;
+  const c = pop._ctx; if (c) c.cell.classList.remove('sel');
+  if (commit && c) { const v = Math.round(c.val * 100) / 100; if (hv(c.l, c.d) !== v) { hApply(c.l, c.d, v, c.cell); } }
+  pop.remove(); if (bg) bg.remove();
+  hFlush();
+}
 function habitSaveNum(id) {
   const l = db.lists[id], d = ui.hSel && ui.hSel[id], inp = $('#hp-num'); if (!l || !d || !inp) return;
   const raw = inp.value.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[٫,]/g, '.').trim();
@@ -2041,7 +2131,7 @@ function habitsHTML(areaId) {
   const ls = lists(areaId, 'habit');
   return sec('Habit trackers', `<div class="hlist">${ls.map(habitCardHTML).join('')}</div>
     ${ls.length ? '' : '<p class="mut" style="font-size:12px;margin:0 2px">Each habit gets its own calendar: green ✓ or red ✗ for things you did or didn’t do, or a number you type in, like your weight.</p>'}
-    <button class="dash" style="width:100%;margin-top:10px" data-act="new-list" data-area="${areaId}" data-kind="habit">+ New habit tracker</button>`, { right: `<span class="mut">Tap one to fill it in</span>` });
+    <button class="dash" style="width:100%;margin-top:10px" data-act="new-list" data-area="${areaId}" data-kind="habit">+ New habit tracker</button>`, { right: `<span class="mut">Tap a day to fill it in</span>` });
 }
 /* ---------------- rich notes ----------------
    Notes keep a small HTML subset: <h1>, <h2>, <p> blocks with <b> (bold) and <span class="l"> (light) inside.
@@ -3235,11 +3325,10 @@ document.addEventListener('click', e => {
       const u = $('#h-unit'); updList(l, { name, unit: l.htype === 'num' && u ? u.value.trim() : (l.unit || ''), draft: false }); renderSheet(); renderMain(); break; }
     case 'proj-prio': { const p = db.projects[ui.projectId]; if (p) { upd(p, { priority: +el.dataset.v }); renderMain(); } break; }
     case 'hcell': {
-      const l = db.lists[el.dataset.id]; if (!l) break; const d = el.dataset.d;
-      if (l.htype === 'num') { ui.hSel = ui.hSel || {}; ui.hSel[l.id] = d; renderMain(); setTimeout(() => { const i = document.getElementById('hn-' + l.id); if (i) i.focus(); }, 30); break; }
-      const v = hv(l, d), vals = { ...(l.vals || {}) };
-      if (v === true) vals[d] = false; else if (v === false) delete vals[d]; else vals[d] = true;
-      updList(l, { vals }); renderMain(); break;
+      const l = db.lists[el.dataset.id]; if (!l) break;
+      if (l.htype === 'num') { openHPop(l, el.dataset.d, el); break; }
+      if (e.detail === 0) hCycle(l, el); // keyboard; taps and slides are handled on pointerup
+      break;
     }
     case 'hmonth': { const l = db.lists[el.dataset.id]; if (!l) break; ui.hMonth = ui.hMonth || {}; const m = monthAdd(ui.hMonth[l.id] || today().slice(0, 7), +el.dataset.dir); ui.hMonth[l.id] = m >= today().slice(0, 7) ? null : m; if (ui.hSel) ui.hSel[l.id] = null; renderSheet(); break; }
     case 'hclear': { const l = db.lists[el.dataset.id]; if (!l) break; const vals = { ...(l.vals || {}) }; delete vals[el.dataset.d]; updList(l, { vals }); renderMain(); break; }
