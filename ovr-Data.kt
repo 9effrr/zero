@@ -170,6 +170,7 @@ object Data {
         val ts = root.optJSONObject("tasks") ?: return emptyList()
         val ps = root.optJSONObject("projects")
         val today = todayKey()
+        val doneOnPhone = Pin.pending(ctx) // marked done from the notification, not yet taken in by the app
 
         data class T(val id: String, val title: String, val due: String, val time: String, val project: String, val urgent: Boolean, val overdue: Boolean)
         val list = mutableListOf<T>()
@@ -177,7 +178,7 @@ object Data {
         while (keys.hasNext()) {
             val id = keys.next()
             val t = ts.optJSONObject(id) ?: continue
-            if (t.optBoolean("deleted") || t.optBoolean("done")) continue
+            if (t.optBoolean("deleted") || t.optBoolean("done") || id in doneOnPhone) continue
             val due = t.str("due")
             val pid = t.str("projectId")
             val p = if (pid.isNotEmpty()) ps?.optJSONObject(pid) else null

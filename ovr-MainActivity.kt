@@ -59,6 +59,17 @@ class MainActivity : ComponentActivity() {
         fileCallback = null
     }
 
+    // notifications, for the tasks pinned to the shade
+    private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Pin.show(this) }
+    private fun askNotifs() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val sp = getSharedPreferences("zero_pin", MODE_PRIVATE)
+        if (sp.getBoolean("asked", false)) return
+        sp.edit().putBoolean("asked", true).apply()
+        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     private val calLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         ZeroWidget.render(this)
     }
@@ -171,7 +182,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // take in notes written on the pen page
-        if (::web.isInitialized) web.evaluateJavascript("window.__zeroInkPull && window.__zeroInkPull()", null)
+        if (::web.isInitialized) web.evaluateJavascript("window.__zeroInkPull && window.__zeroInkPull(); window.__zeroPinPull && window.__zeroPinPull()", null)
     }
 
     override fun onPause() {
@@ -272,6 +283,14 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun pinWidget() = runOnUiThread { this@MainActivity.pinWidget() }
+
+        /** The most important tasks for the notification shade ("" turns it off), and the ones marked done there. */
+        @JavascriptInterface fun pinTasks(json: String) {
+            Pin.store(this@MainActivity, json)
+            if (json.isNotEmpty()) runOnUiThread { askNotifs() }
+        }
+        @JavascriptInterface fun takeDone(): String = Pin.takeDone(this@MainActivity)
+        @JavascriptInterface fun ackDone(json: String) = Pin.ack(this@MainActivity, json)
 
         @JavascriptInterface fun save(name: String, mime: String, text: String) = runOnUiThread { this@MainActivity.save(name, mime, text) }
 

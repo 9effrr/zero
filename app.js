@@ -1646,6 +1646,7 @@ function bannerHTML() {
 }
 let tabsScroll = 0;
 function renderMain() {
+  pushPin();
   const app = $('#app');
   if (!LS.get('signedIn', false)) { app.innerHTML = welcomeHTML(); return; }
   const a = document.activeElement;
@@ -2533,6 +2534,43 @@ function drawThumbs() {
   });
 }
 /* notes the tablet's pen page saved come back through the Android app */
+/* ---------- Android: the most important tasks, pinned to the notification shade ----------
+   Late tasks first, then urgent ones, then the rest of today by time; five at most. The Android app
+   shows them as a Live Update (status-bar chip, top of the shade, lock screen). Its Done button marks
+   a task done on the phone; the app takes those in here the next time it opens. */
+function pinList() {
+  const td = today(), idx = buildIndex(td, td, []), it = idx[td] || { tk: [] };
+  const open = t => t && !t.done && !t.cancelled && !t.deleted;
+  const late = tasks().filter(t => open(t) && isOverdue(t)).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+  const seen = new Set(late.map(t => t.id));
+  const day = it.tk.filter(x => !x.log && !x.ghost && open(x.t) && !seen.has(x.t.id)).map(x => x.t);
+  const urg = day.filter(t => t.urgent), rest = day.filter(t => !t.urgent).sort((a, b) => ((a.time || '99') < (b.time || '99') ? -1 : 1));
+  return [...late, ...urg.sort((a, b) => ((a.time || '99') < (b.time || '99') ? -1 : 1)), ...rest].slice(0, 5)
+    .map(t => ({ id: t.id, title: t.title || 'Untitled', time: t.due === td ? (t.time || '') : '', late: isOverdue(t), urgent: !!t.urgent }));
+}
+let pinT = null, pinLast = '';
+function pushPin() {
+  if (!NATIVE || !window.ZeroNative || !ZeroNative.pinTasks) return;
+  clearTimeout(pinT);
+  pinT = setTimeout(() => {
+    try {
+      const on = LS.get('signedIn', false) && db.prefs.pinNotif !== false;
+      const msg = on ? JSON.stringify({ day: today(), items: pinList() }) : '';
+      if (msg === pinLast) return; pinLast = msg;
+      ZeroNative.pinTasks(msg);
+    } catch (e) { }
+  }, 700);
+}
+window.__zeroPinPull = () => {
+  if (!NATIVE || !window.ZeroNative || !ZeroNative.takeDone) return false;
+  let ids; try { ids = JSON.parse(ZeroNative.takeDone() || '[]'); } catch { return false; }
+  if (!ids.length) return false;
+  let changed = false;
+  for (const id of ids) { const t = db.tasks[id]; if (t && !t.done && !t.deleted) { toggleDone(t); changed = true; } }
+  try { ZeroNative.ackDone(JSON.stringify(ids)); } catch (e) { }
+  if (changed) { pinLast = ''; renderMain(); }
+  return changed;
+};
 window.__zeroInkPull = () => {
   if (!NATIVE || !window.ZeroNative || !ZeroNative.takeInk) return false;
   let arr; try { arr = JSON.parse(ZeroNative.takeInk() || '[]'); } catch { return false; }
@@ -3146,6 +3184,7 @@ function settingsSheet() {
     ${gtOn() ? `<div class="field"><span class="lb">Status</span><span style="font-size:14px;text-align:end">${gtStatusHTML()}</span></div>` : ''}</div>
     <p class="mut" style="margin:10px 2px 0;font-size:13px;line-height:1.6">Two-way with your “My Tasks” list: tasks you add here appear in Google Tasks, and tasks added there — by you, or by voice with “Hey Google” — appear here. Ticking, dates and deleting sync both ways. Add #housing, #dorba… to a Google task to file it in that section.</p>
     ${gtOn() ? `<button class="btn full" style="margin-top:10px" data-act="gt-now">${I.sync} Sync Google Tasks now</button>` : ''}`)}
+  ${NATIVE ? sec('Notifications', `<div class="card"><div class="field"><span class="lb" style="color:var(--tx)">Pin top tasks to notifications</span><button class="sw ${db.prefs.pinNotif !== false ? 'on' : ''}" data-act="pin-notif" role="switch" aria-checked="${db.prefs.pinNotif !== false}" aria-label="Pin top tasks to notifications"></button></div></div><p class="mut" style="margin:10px 2px 0;font-size:13px;line-height:1.6">Late, urgent and today's tasks stay at the top of your notifications, on the lock screen and as a chip in the status bar. Done marks the first one done.</p>`) : ''}
   ${NATIVE ? sec('Home screen', `<button class="btn full" data-act="pin-widget">Add the widget to your home screen</button><p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">Shows today's events and urgent tasks. Long-press the app icon for quick actions.</p>`) : sec('Install', `${/Android/i.test(navigator.userAgent) ? `<a class="btn full" style="text-decoration:none;margin-bottom:10px" href="${APK_URL}">Download the Android app (with widget)</a>` : ''}` + (deferredPrompt ? '<button class="btn full" data-act="install">Install Zerodocs control on this device</button>' : '<p class="mut" style="margin:0;font-size:13px;line-height:1.6">Chrome on Android: menu ⋮ › Add to Home screen / Install app. Chrome on Mac: the install icon in the address bar, or menu › Cast, save and share › Install page as app.</p>'))}
   ${sec('Quick add tips', `<p class="mut" style="margin:0;font-size:13px;line-height:1.8" dir="auto">غداً · بعد غد · الخميس · 15/11 · بعد 3 أيام · ٤م · 16:30 · عاجل أو ! · #مشروع · كل شهر / كل أسبوع / كل يوم<br>Sections: #housing #zerodocs #dorba #outsource #personal (or #سكن #دربة #شخصي). Inside a section tab, new tasks go to that section automatically.<br>Start with @ (or اجتماع + time) to create a Google Calendar event.<br>Press N on a keyboard to jump to quick add.</p>`)}
   <button class="btn danger full" style="margin-top:26px" data-act="signout">Sign out on this device</button>`;
@@ -3293,6 +3332,7 @@ document.addEventListener('click', e => {
     case 'signout': signOut(); break;
     case 'cal-toggle': { const h = new Set(db.prefs.hiddenCals || []); h.has(el.dataset.id) ? h.delete(el.dataset.id) : h.add(el.dataset.id); db.prefs = { ...db.prefs, hiddenCals: [...h], updatedAt: now() }; save(); renderSheet(); renderMain(); refreshMonth(ui.month, true); break; }
     case 'pin-widget': try { ZeroNative.pinWidget(); } catch { } break;
+    case 'pin-notif': db.prefs.pinNotif = db.prefs.pinNotif === false; db.prefs.updatedAt = now(); save(); pinLast = ''; renderSheet(); renderMain(); break;
     case 'install': if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.finally(() => { deferredPrompt = null; renderSheet(); }); } break;
     case 'show-done': ui.showDone = !ui.showDone; renderMain(); break;
     case 'home-all': ui.homeAll = !ui.homeAll; renderMain(); window.scrollTo(0, 0); break;
@@ -3518,7 +3558,7 @@ window.addEventListener('offline', () => renderMain());
 let lastWake = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') { if (LS.get('dirty', false)) sync(); return; }
-  window.__zeroInkPull();
+  window.__zeroInkPull(); window.__zeroPinPull();
   if (now() - lastWake < 30e3) return; lastWake = now();
   const t = today(); if (ui.sel < t && ui.sel.slice(0, 7) === t.slice(0, 7)) ui.sel = t;
   renderMain();
@@ -3557,7 +3597,7 @@ function handleLaunch() {
 for (const f of shIds()) { if (SH[f].left) delete SH[f]; else shInject(f); }
 setInterval(() => { if (document.visibilityState === 'visible' && authed() && shIds().length) shSyncAll(); }, 45e3);
 renderMain(); renderSheet();
-window.__zeroInkPull();
+window.__zeroInkPull(); window.__zeroPinPull();
 handleLaunch();
 if (LS.get('signedIn', false)) { initAuth(); if (authed()) afterAuth(); else if (NATIVE) nativeAuth(false); }
 else initAuth();
